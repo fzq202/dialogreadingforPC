@@ -1,0 +1,597 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>多言語3人対話読み上げツール</title>
+    <style>
+        body { 
+            font-family: Arial, sans-serif; 
+            margin: 0; 
+            padding: 0;
+            font-size: 16px;
+            height: 100vh;
+            overflow: auto; /* 全体スクロールを有効に */
+        }
+        .container {
+            display: flex;
+            flex-direction: column;
+            min-height: 100vh;
+            padding: 8px;
+            box-sizing: border-box;
+        }
+        .header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 8px;
+            flex-shrink: 0;
+            position: sticky;
+            top: 0;
+            background: white;
+            z-index: 100;
+            padding: 8px 0;
+        }
+        .controls {
+            display: flex;
+            gap: 8px;
+        }
+        button { 
+            padding: 8px 12px; 
+            font-size: 14px;
+            border: none;
+            border-radius: 5px;
+            background-color: #4285f4;
+            color: white;
+            cursor: pointer;
+            white-space: nowrap;
+        }
+        #stopBtn {
+            background-color: #ea4335;
+        }
+        .content {
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+            flex: 1;
+        }
+        .preview-container {
+            display: flex;
+            gap: 8px;
+            width: 100%;
+            min-height: 400px; /* 最低高さを大きく増加 */
+            height: 60vh; /* ビューポートの60%を初期値に */
+            max-height: 800px; /* 最大高さを設定 */
+        }
+        .preview-panel {
+            flex: 1;
+            border: 1px solid #ddd;
+            padding: 8px;
+            border-radius: 5px;
+            background-color: #f9f9f9;
+            white-space: pre-wrap;
+            line-height: 1.6;
+            overflow-y: auto;
+            font-size: 15px;
+            min-height: 100%; /* パネルの高さをコンテナに合わせる */
+        }
+        textarea { 
+            width: 100%; 
+            min-height: 100px;
+            margin-bottom: 8px; 
+            font-size: 15px;
+            line-height: 1.5;
+            white-space: pre-wrap;
+            word-wrap: break-word;
+            resize: vertical; /* 垂直リサイズ可能に */
+            padding: 8px;
+            box-sizing: border-box;
+        }
+        .voice-select { 
+            margin-bottom: 8px;
+        }
+        select {
+            width: 100%;
+            padding: 6px;
+            font-size: 14px;
+            margin-top: 4px;
+        }
+        .speed-control { 
+            margin: 8px 0; 
+        }
+        .speed-slider { 
+            width: 100%; 
+            margin-top: 6px;
+        }
+        .speed-value { 
+            display: inline-block; 
+            width: 36px; 
+            text-align: center; 
+            font-weight: bold;
+        }
+        .language-select { 
+            margin-bottom: 8px; 
+            padding: 8px; 
+            width: 100%;
+            font-size: 15px;
+        }
+        .highlight {
+            background-color: #fffde7;
+            padding: 2px 0;
+            border-left: 3px solid #ffc107;
+        }
+        .dialogue-line {
+            cursor: pointer;
+            padding: 2px 4px;
+            margin: 1px 0;
+            border-radius: 3px;
+            font-size: 14px;
+            line-height: 1.5;
+        }
+        .dialogue-line:hover {
+            background-color: #f0f0f0;
+        }
+        #status {
+            margin-top: 6px;
+            font-style: italic;
+            color: #666;
+            font-size: 14px;
+            flex-shrink: 0;
+        }
+        .controls-container {
+            overflow-y: auto;
+            max-height: 300px; /* コントロールパネルの最大高さ */
+        }
+
+        /* 横向き用のスタイル */
+        @media screen and (orientation: landscape) {
+            .content {
+                display: grid;
+                grid-template-columns: 1fr 1fr;
+                grid-template-rows: auto auto 1fr auto;
+                gap: 8px;
+            }
+            .header {
+                grid-column: 1 / 3;
+            }
+            #languageSelect {
+                grid-column: 1 / 3;
+            }
+            .preview-container {
+                grid-column: 1 / 3;
+                height: 65vh; /* 横向きでも高さを増加 */
+                min-height: 400px;
+            }
+            textarea {
+                grid-column: 1;
+                grid-row: 4;
+            }
+            .controls-container {
+                grid-column: 2;
+                grid-row: 4;
+                max-height: none;
+            }
+            #status {
+                grid-column: 1 / 3;
+                grid-row: 5;
+            }
+        }
+
+        /* タブレット以上の大きい画面用 */
+        @media screen and (min-width: 768px) {
+            .preview-panel {
+                font-size: 16px;
+            }
+            textarea {
+                min-height: 120px;
+                font-size: 16px;
+            }
+            .dialogue-line {
+                font-size: 15px;
+            }
+            .preview-container {
+                height: 70vh; /* 大きな画面ではさらに高さを増加 */
+                min-height: 500px;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1 translate="no">多言語3人対話読み上げツール</h1>
+            <div class="controls">
+                <button id="readBtn" translate="no">読み上げ</button>
+                <button id="stopBtn" translate="no">停止</button>
+            </div>
+        </div>
+        
+        <div class="content">
+            <select id="languageSelect" class="language-select" translate="no">
+                <option value="ja">日本語</option>
+                <option value="en">English</option>
+                <option value="zh">中文</option>
+            </select>
+            
+            <div class="preview-container" id="previewContainer">
+                <div id="previewLeft" class="preview-panel" translate="no"></div>
+                <div id="previewRight" class="preview-panel" translate="yes"></div>
+            </div>
+            
+            <textarea id="dialogueText" translate="no" placeholder="例:
+田中: こんにちは
+佐藤: こんにちは、元気ですか？
+山田: はい、元気です"></textarea>
+            
+            <div class="controls-container">
+                <div class="voice-select" translate="no">
+                    <label>話者1: </label>
+                    <select id="voice1"></select>
+                </div>
+                <div class="voice-select" translate="no">
+                    <label>話者2: </label>
+                    <select id="voice2"></select>
+                </div>
+                <div class="voice-select" translate="no">
+                    <label>話者3: </label>
+                    <select id="voice3"></select>
+                </div>
+                
+                <div class="speed-control" translate="no">
+                    <label>読み上げ速度: 
+                        <span class="speed-value" id="speedValue">1.0</span>倍
+                    </label>
+                    <input type="range" id="speedSlider" class="speed-slider" min="0.5" max="2" step="0.1" value="1">
+                    <div style="display: flex; justify-content: space-between;">
+                        <span>遅い</span>
+                        <span>速い</span>
+                    </div>
+                </div>
+            </div>
+            
+            <p id="status" translate="no">準備中...</p>
+        </div>
+    </div>
+
+    <script>
+        // 音声初期化
+        let voices = [];
+        let isSpeaking = false;
+        let currentSpeed = 1.0;
+        let currentLanguage = 'ja';
+        let currentLine = -1;
+        let dialoguesData = [];
+        
+        // 言語ごとのサンプルテキスト
+        const sampleTexts = {
+            ja: "例:\n田中: こんにちは\n佐藤: こんにちは、元気ですか？\n山田: はい、元気です",
+            en: "Example:\nJohn: Hello\nMary: Hi, how are you?\nDavid: I'm fine, thank you",
+            zh: "例子:\n张: 你好\n王: 你好，最近怎么样？\n李: 我很好，谢谢"
+        };
+        
+        // プレビュー画面の高さを調整
+        function adjustPreviewHeight() {
+            const previewContainer = document.getElementById('previewContainer');
+            const windowHeight = window.innerHeight;
+            const headerHeight = document.querySelector('.header').offsetHeight;
+            
+            // プレビューエリアの高さを動的に計算
+            let previewHeight = windowHeight - headerHeight - 300; // その他の要素の高さを考慮
+            
+            // 最低・最大高さを設定
+            previewHeight = Math.max(previewHeight, 300); // 最低300px
+            previewHeight = Math.min(previewHeight, 600); // 最大600px
+            
+            previewContainer.style.height = `${previewHeight}px`;
+            
+            // 横向き表示時の調整
+            if (window.matchMedia("(orientation: landscape)").matches) {
+                previewContainer.style.height = '50vh';
+            }
+        }
+        
+        // プレビュー更新
+        function updatePreview() {
+            const text = document.getElementById('dialogueText').value;
+            const previewLeft = document.getElementById('previewLeft');
+            const previewRight = document.getElementById('previewRight');
+            const lines = text.split('\n');
+            
+            previewLeft.innerHTML = '';
+            previewRight.innerHTML = '';
+            
+            // 対話データを解析して保存
+            dialoguesData = parseDialogues(text);
+            
+            lines.forEach((line, index) => {
+                const divLeft = document.createElement('div');
+                const divRight = document.createElement('div');
+                
+                divLeft.className = 'dialogue-line';
+                divRight.className = 'dialogue-line';
+                
+                divLeft.textContent = line || ' ';
+                divRight.textContent = line || ' ';
+                
+                // 翻訳属性を設定
+                divLeft.setAttribute('translate', 'no');
+                divRight.setAttribute('translate', 'yes');
+                
+                if (index === currentLine) {
+                    divLeft.classList.add('highlight');
+                    divRight.classList.add('highlight');
+                }
+                
+                // クリックイベントを追加
+                divLeft.addEventListener('click', () => {
+                    stopSpeaking();
+                    const dialogue = dialoguesData.find(d => d.originalLine === index);
+                    if (dialogue) {
+                        speakSingleLine(dialogue);
+                    }
+                });
+                
+                divRight.addEventListener('click', () => {
+                    stopSpeaking();
+                    const dialogue = dialoguesData.find(d => d.originalLine === index);
+                    if (dialogue) {
+                        speakSingleLine(dialogue);
+                    }
+                });
+                
+                previewLeft.appendChild(divLeft);
+                previewRight.appendChild(divRight);
+            });
+            
+            // 自動スクロール
+            if (currentLine >= 0) {
+                const highlightedLeft = previewLeft.querySelector('.highlight');
+                const highlightedRight = previewRight.querySelector('.highlight');
+                
+                if (highlightedLeft) {
+                    highlightedLeft.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                }
+                if (highlightedRight) {
+                    highlightedRight.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                }
+            }
+        }
+        
+        // 音声リスト取得
+        function loadVoices() {
+            return new Promise(resolve => {
+                const synth = window.speechSynthesis;
+                voices = synth.getVoices();
+                
+                if (voices.length === 0) {
+                    synth.onvoiceschanged = () => {
+                        voices = synth.getVoices();
+                        setupVoiceSelects();
+                        resolve();
+                    };
+                } else {
+                    setupVoiceSelects();
+                    resolve();
+                }
+            });
+        }
+        
+        // 言語に対応する音声をフィルタリング
+        function filterVoicesByLanguage(lang) {
+            switch(lang) {
+                case 'ja':
+                    return voices.filter(v => v.lang.includes('ja') || v.lang.includes('JP'));
+                case 'zh':
+                    return voices.filter(v => v.lang.includes('zh') || v.lang.includes('CN') || v.lang.includes('TW'));
+                case 'en':
+                    return voices.filter(v => v.lang.includes('en') || v.lang.includes('US') || v.lang.includes('UK'));
+                default:
+                    return [];
+            }
+        }
+        
+        // 音声選択肢設定
+        function setupVoiceSelects() {
+            const voiceSelects = ['voice1', 'voice2', 'voice3'];
+            const filteredVoices = filterVoicesByLanguage(currentLanguage);
+            
+            voiceSelects.forEach((id, index) => {
+                const select = document.getElementById(id);
+                select.innerHTML = '';
+                
+                // デフォルトオプション
+                const defaultOption = document.createElement('option');
+                defaultOption.value = '';
+                defaultOption.textContent = filteredVoices.length > 0 ? '音声を選択' : '利用可能な音声なし';
+                select.appendChild(defaultOption);
+                
+                filteredVoices.forEach((voice, i) => {
+                    const option = document.createElement('option');
+                    option.value = voices.indexOf(voice);
+                    option.textContent = `${voice.name} (${voice.lang})`;
+                    select.appendChild(option);
+                    
+                    // 最初の音声をデフォルトで選択
+                    if (i === 0) {
+                        select.value = voices.indexOf(voice);
+                    }
+                });
+            });
+            
+            document.getElementById('status').textContent = '準備完了';
+        }
+        
+        // 対話解析
+        function parseDialogues(text) {
+            const lines = text.split('\n');
+            const dialogues = [];
+            const speakers = {};
+            let speakerCount = 0;
+            
+            lines.forEach((line, lineIndex) => {
+                const parts = line.split(':');
+                if (parts.length > 1) {
+                    const speaker = parts[0].trim();
+                    const message = parts.slice(1).join(':').trim();
+                    
+                    if (!speakers[speaker]) {
+                        speakerCount++;
+                        speakers[speaker] = speakerCount;
+                    }
+                    
+                    dialogues.push({
+                        speaker: speaker,
+                        message: message,
+                        voiceIndex: (speakers[speaker] - 1) % 3,
+                        originalLine: lineIndex
+                    });
+                }
+            });
+            
+            return dialogues;
+        }
+        
+        // 単一行読み上げ
+        function speakSingleLine(dialogue) {
+            const voiceSelect = document.getElementById(`voice${dialogue.voiceIndex + 1}`);
+            const voiceIndex = parseInt(voiceSelect.value);
+            
+            currentLine = dialogue.originalLine;
+            updatePreview();
+            
+            const utterance = new SpeechSynthesisUtterance(dialogue.message);
+            utterance.voice = voices[voiceIndex];
+            utterance.rate = currentSpeed;
+            utterance.lang = voices[voiceIndex].lang;
+            
+            utterance.onend = () => {
+                currentLine = -1;
+                updatePreview();
+                document.getElementById('status').textContent = '完了';
+            };
+            
+            utterance.onerror = (event) => {
+                console.error('Error:', event);
+                currentLine = -1;
+                updatePreview();
+                document.getElementById('status').textContent = 'エラーが発生しました';
+            };
+            
+            window.speechSynthesis.speak(utterance);
+            document.getElementById('status').textContent = '読み上げ中...';
+        }
+        
+        // 読み上げ実行
+        function speakDialogues() {
+            const text = document.getElementById('dialogueText').value;
+            if (!text) {
+                alert('対話テキストを入力してください');
+                return;
+            }
+            
+            dialoguesData = parseDialogues(text);
+            if (dialoguesData.length === 0) {
+                alert('有効な対話が見つかりません。形式: "名前: メッセージ"');
+                return;
+            }
+            
+            // 音声が選択されているか確認
+            for (let i = 1; i <= 3; i++) {
+                if (!document.getElementById(`voice${i}`).value) {
+                    alert(`話者${i}の音声が選択されていません`);
+                    return;
+                }
+            }
+            
+            isSpeaking = true;
+            currentLine = -1;
+            document.getElementById('status').textContent = '読み上げ中...';
+            updatePreview();
+            
+            speakNext(0, dialoguesData);
+        }
+        
+        // 次の発話
+        function speakNext(index, dialogues) {
+            if (!isSpeaking || index >= dialogues.length) {
+                isSpeaking = false;
+                currentLine = -1;
+                updatePreview();
+                document.getElementById('status').textContent = '完了';
+                return;
+            }
+            
+            const dialogue = dialogues[index];
+            const voiceSelect = document.getElementById(`voice${dialogue.voiceIndex + 1}`);
+            const voiceIndex = parseInt(voiceSelect.value);
+            
+            currentLine = dialogue.originalLine;
+            updatePreview();
+            
+            const utterance = new SpeechSynthesisUtterance(dialogue.message);
+            utterance.voice = voices[voiceIndex];
+            utterance.rate = currentSpeed;
+            utterance.lang = voices[voiceIndex].lang;
+            
+            utterance.onend = () => {
+                setTimeout(() => speakNext(index + 1, dialogues), 300);
+            };
+            
+            utterance.onerror = (event) => {
+                console.error('Error:', event);
+                isSpeaking = false;
+                currentLine = -1;
+                updatePreview();
+                document.getElementById('status').textContent = 'エラーが発生しました';
+            };
+            
+            window.speechSynthesis.speak(utterance);
+        }
+        
+        // 停止
+        function stopSpeaking() {
+            isSpeaking = false;
+            window.speechSynthesis.cancel();
+            currentLine = -1;
+            updatePreview();
+            document.getElementById('status').textContent = '停止';
+        }
+        
+        // 速度更新
+        function updateSpeed() {
+            currentSpeed = parseFloat(document.getElementById('speedSlider').value);
+            document.getElementById('speedValue').textContent = currentSpeed.toFixed(1);
+        }
+        
+        // 言語変更
+        function changeLanguage() {
+            currentLanguage = document.getElementById('languageSelect').value;
+            document.getElementById('dialogueText').placeholder = sampleTexts[currentLanguage];
+            setupVoiceSelects();
+        }
+        
+        // 画面回転・リサイズ時の処理
+        function handleResize() {
+            adjustPreviewHeight();
+            updatePreview();
+        }
+        
+        // イベントリスナー
+        document.getElementById('readBtn').addEventListener('click', speakDialogues);
+        document.getElementById('stopBtn').addEventListener('click', stopSpeaking);
+        document.getElementById('speedSlider').addEventListener('input', updateSpeed);
+        document.getElementById('languageSelect').addEventListener('change', changeLanguage);
+        document.getElementById('dialogueText').addEventListener('input', updatePreview);
+        window.addEventListener('resize', handleResize);
+        window.addEventListener('orientationchange', handleResize);
+        
+        // 初期化
+        window.addEventListener('load', () => {
+            loadVoices().then(() => {
+                document.getElementById('status').textContent = '準備完了';
+                adjustPreviewHeight();
+                updatePreview();
+            });
+        });
+    </script>
+</body>
+</html>
